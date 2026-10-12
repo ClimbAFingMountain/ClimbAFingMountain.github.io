@@ -188,7 +188,13 @@
       L.geoJson(response2025,{color:'red'}).addTo(map).bindPopup('Mt St Helena 2025');
     })
 
-  
+    marker = L.marker([39.3438, -119.9171]).addTo(map);
+    marker.bindPopup("<b>Mt Rose</b><br><b>Year: </b>2026<b><br>Elevation: </b>10,785'<br><b>Merch: </b>Reno Shot Glasses");
+    let url2026 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2026MtRose.geojson';
+    const response2026 = fetch(url2026).then(response2026 => response2026.json()).then(response2026 => {
+      L.geoJson(response2026,{color:'red'}).addTo(map).bindPopup('Mt Rose 2026');
+    })
+    
   </script>
 </body>
 
