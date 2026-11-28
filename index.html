@@ -1,201 +1,318 @@
 <html>
 
 <head>
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" type="text/css" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <title>CAFM Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* ── Color tokens — light mode defaults ── */
+    :root {
+      --bg:          #f5f5f0;
+      --bg-sidebar:  #fafaf7;
+      --bg-hover:    #ecece6;
+      --border:      #d0d0c8;
+      --border-side: #d8d8d0;
+      --text:        #1a1a1a;
+      --text-sub:    #555;
+      --text-muted:  #888;
+      --accent:      #2d6a2d;
+      --toggle-bg:   #e0e0d8;
+      --toggle-text: #222;
+      --handle:      #bbb;
+    }
+
+    /* ── Dark mode ── */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:          #1c1f1a;
+        --bg-sidebar:  #161a14;
+        --bg-hover:    #232820;
+        --border:      #2e332b;
+        --border-side: #2a2e28;
+        --text:        #e8e8e2;
+        --text-sub:    #9a9e96;
+        --text-muted:  #5a5e56;
+        --accent:      #7ec87e;
+        --toggle-bg:   #2a2e28;
+        --toggle-text: #ccc;
+        --handle:      #3a3e38;
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Title bar ── */
+    #title-bar {
+      position: relative;
+      z-index: 1000;
+      padding: 10px 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    #list-toggle {
+      display: none;
+      margin-left: auto;
+      background: var(--toggle-bg);
+      border: none;
+      color: var(--toggle-text);
+      font-size: 0.8rem;
+      padding: 5px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    #logo {
+      height: 36px;
+      width: auto;
+      flex-shrink: 0;
+    }
+    #title-text {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    #title-bar h1 {
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+    #title-bar span {
+      font-size: 0.8rem;
+      color: var(--text-sub);
+    }
+
+    /* ── Layout ── */
+    #layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 240px;
+      min-width: 240px;
+      background: var(--bg-sidebar);
+      overflow-y: auto;
+      border-right: 1px solid var(--border-side);
+      transition: transform 0.3s ease;
+    }
+    #sidebar h2 {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      padding: 14px 16px 8px;
+      position: sticky;
+      top: 0;
+      background: var(--bg-sidebar);
+      z-index: 1;
+    }
+    .climb-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 16px;
+      cursor: pointer;
+      border-left: 3px solid transparent;
+      transition: background 0.15s, border-color 0.15s;
+      min-height: 44px;
+    }
+    .climb-item:hover  { background: var(--bg-hover); border-left-color: var(--accent); }
+    .climb-item.active { background: var(--bg-hover); border-left-color: var(--accent); }
+    .climb-year  { font-size: 0.7rem;  color: var(--accent);    font-weight: 700; min-width: 30px; }
+    .climb-name  { font-size: 0.82rem; color: var(--text);      line-height: 1.3; }
+    .climb-elev  { font-size: 0.7rem;  color: var(--text-muted);margin-left: auto; white-space: nowrap; }
+
+    /* ── Map ── */
+    #CAFM_map { flex: 1; }
+
+    /* ── Leaflet popup styling ── */
+    .leaflet-popup-content-wrapper {
+      border-radius: 8px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    }
+    .cafm-popup { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .cafm-popup .popup-title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; color: #111; }
+    .cafm-popup table { border-collapse: collapse; width: 100%; }
+    .cafm-popup td { padding: 3px 4px; font-size: 0.82rem; color: #444; }
+    .cafm-popup td:first-child { color: #888; padding-right: 10px; white-space: nowrap; }
+
+    /* ── Mobile layout ── */
+    @media (max-width: 600px) {
+      #title-bar span { display: none; }
+      #logo           { height: 28px; }
+      #list-toggle    { display: block; }
+
+      #sidebar {
+        position: absolute;
+        bottom: 0; left: 0; right: 0;
+        width: 100%;
+        min-width: unset;
+        height: 55vh;
+        border-right: none;
+        border-top: 2px solid var(--accent);
+        border-radius: 14px 14px 0 0;
+        z-index: 500;
+        transform: translateY(100%);
+      }
+      #sidebar.open { transform: translateY(0); }
+      #sidebar h2::before {
+        content: '';
+        display: block;
+        width: 36px;
+        height: 4px;
+        background: var(--handle);
+        border-radius: 2px;
+        margin: 0 auto 10px;
+      }
+    }
+  </style>
 </head>
 
 <body>
-  <h1>CAFM MAP</h1>
-  <div id="CAFM_map" style="height: 600px"></div>
+
+  <div id="title-bar">
+    <img id="logo" src="cafm_logo_small.png" alt="CAFM" onerror="this.style.display='none'">
+    <div id="title-text">
+      <h1>CAFM Map</h1>
+      <span id="subtitle"></span>
+    </div>
+    <button id="list-toggle" onclick="toggleSidebar()">&#9776; List</button>
+  </div>
+
+  <div id="layout">
+    <div id="sidebar">
+      <h2>All Climbs &mdash; <span id="count-badge"></span></h2>
+      <div id="climb-list"></div>
+    </div>
+    <div id="CAFM_map"></div>
+  </div>
+
+  <script src="climbs.js"></script>
   <script>
-    const map = L.map('CAFM_map')
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
-    map.setView([42.8, -108], 4);
+    function toggleSidebar() {
+      document.getElementById('sidebar').classList.toggle('open');
+    }
+    document.getElementById('CAFM_map').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.remove('open');
+    });
 
-    marker = L.marker([36.578581,-118.291994]).addTo(map);
-    marker.bindPopup("<b>Mount Whitney</b><br><b>Year: </b>2004<b><br>Elevation: </b>14,505'<br><b>Merch: </b>Head bands");
-    let url2004 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2004MountWhitney.geojson';
-    const response2004 = fetch(url2004).then(response2004 => response2004.json()).then(response2004 => {
-      L.geoJson(response2004,{color:'red'}).addTo(map).bindPopup('Mount Whitney 2004');
-    })
+    // ── Subtitle + badge ───────────────────────────────────────────────────
+    const years = climbs.map(c => c.year);
+    document.getElementById('subtitle').textContent =
+      'Climb A F*ing Mountain \u00b7 ' + Math.min(...years) + ' \u2013 ' + Math.max(...years);
+    document.getElementById('count-badge').textContent = climbs.length + ' climbs';
 
+    // ── Map setup ──────────────────────────────────────────────────────────
+    const map = L.map('CAFM_map');
 
-    marker = L.marker([38.906,-120.0988]).addTo(map);
-    marker.bindPopup("<b>Mount Tallac</b><br><b>Year: </b>2005<b><br>Elevation: </b>9,739'<br><b>Merch: </b>nan");
-    let url2005 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2005MountTallac.geojson';
-    const response2005 = fetch(url2005).then(response2005 => response2005.json()).then(response2005 => {
-      L.geoJson(response2005,{color:'red'}).addTo(map).bindPopup('Mount Tallac 2005');
-    })
+    const basemaps = {
+      "OpenStreetMap": L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19
+      }),
+      "Topo": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri', maxZoom: 19
+      }),
+      "Terrain": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri', maxZoom: 13
+      }),
+      "Satellite": L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri', maxZoom: 19
+      })
+    };
+    basemaps["Topo"].addTo(map);
+    L.control.layers(basemaps).addTo(map);
 
+    // ── Build markers + sidebar — routes load lazily on click ──────────────
+    const BASE       = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/';
+    const bounds     = [];
+    const routeCache = {};
+    const list       = document.getElementById('climb-list');
 
-    marker = L.marker([40.4881,-121.5049]).addTo(map);
-    marker.bindPopup("<b>Lassen Peak</b><br><b>Year: </b>2006<b><br>Elevation: </b>10,457'<br><b>Merch: </b>Pineapple Upside Down Cake");
-    let url2006 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2006LassenPeak.geojson';
-    const response2006 = fetch(url2006).then(response2006 => response2006.json()).then(response2006 => {
-      L.geoJson(response2006,{color:'red'}).addTo(map).bindPopup('Lassen Peak 2006');
-    })
+    climbs.forEach((c) => {
+      const popupHtml = `
+        <div class="cafm-popup">
+          <div class="popup-title">${c.name}</div>
+          <table>
+            <tr><td>Year</td><td>${c.year}</td></tr>
+            <tr><td>Elevation</td><td>${c.elev}</td></tr>
+            <tr><td>Merch</td><td>${c.merch}</td></tr>
+          </table>
+        </div>`;
 
+      const marker = L.marker([c.lat, c.lng]).addTo(map).bindPopup(popupHtml);
+      bounds.push([c.lat, c.lng]);
 
-    marker = L.marker([37.9235,-122.5965]).addTo(map);
-    marker.bindPopup("<b>Mount Tamalpais</b><br><b>Year: </b>2007<b><br>Elevation: </b>2,579'<br><b>Merch: </b>nan");
-    let url2007 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2007MountTamalpais.geojson';
-    const response2007 = fetch(url2007).then(response2007 => response2007.json()).then(response2007 => {
-      L.geoJson(response2007,{color:'red'}).addTo(map).bindPopup('Mount Tamalpais 2007');
-    })
+      // Load this climb's route — called from both marker click and sidebar click
+      function loadRoute() {
+        if (!c.geojson) return; // no route file for this climb
+        if (!routeCache[c.geojson]) {
+          routeCache[c.geojson] = fetch(BASE + c.geojson + '.geojson')
+            .then(r => {
+              if (!r.ok) throw new Error(`HTTP ${r.status}`);
+              return r.json();
+            })
+            .then(data => {
+              L.geoJson(data, { color: c.color, weight: 2.5, opacity: 0.85 })
+                .addTo(map).bindPopup(popupHtml);
+            })
+            .catch(err => console.warn(`No route loaded for ${c.year} ${c.name}:`, err.message));
+        }
+      }
 
+      marker.on('click', loadRoute);
 
-    marker = L.marker([37.8816,-121.9142]).addTo(map);
-    marker.bindPopup("<b>Mount Diablo/Baldy Hill</b><br><b>Year: </b>2008<b><br>Elevation: </b>3,849'<br><b>Merch: </b>Sub hour Diablo shirt");
-    let url2008 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2008MtDiablo.geojson';
-    const response2008 = fetch(url2008).then(response2008 => response2008.json()).then(response2008 => {
-      L.geoJson(response2008,{color:'red'}).addTo(map).bindPopup('Mount Diablo/Baldy Hill 2008');
-    })
+      // Sidebar row
+      const row = document.createElement('div');
+      row.className = 'climb-item';
+      row.innerHTML = `
+        <span class="climb-year">${c.year}</span>
+        <span class="climb-name">${c.name}</span>
+        <span class="climb-elev">${c.elev}</span>`;
 
+      row.addEventListener('click', () => {
+        document.querySelectorAll('.climb-item').forEach(el => el.classList.remove('active'));
+        row.classList.add('active');
+        document.getElementById('sidebar').classList.remove('open');
 
-    marker = L.marker([37.7459,-119.5332]).addTo(map);
-    marker.bindPopup("<b>Half Dome</b><br><b>Year: </b>2009<b><br>Elevation: </b>8,839'<br><b>Merch: </b>Headbands2");
-    let url2009 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2009HalfDome.geojson';
-    const response2009 = fetch(url2009).then(response2009 => response2009.json()).then(response2009 => {
-      L.geoJson(response2009,{color:'red'}).addTo(map).bindPopup('Half Dome 2009');
-    })
+        // Lazy-load this climb's GeoJSON route the first time it's clicked
+        loadRoute();
 
+        map.setView([c.lat, c.lng], 10, { animate: true });
+        marker.openPopup();
+        setTimeout(() => {
+          const px  = map.project(marker.getLatLng(), map.getZoom());
+          const el  = marker.getPopup().getElement();
+          const off = el ? el.offsetHeight / 2 + 20 : 110;
+          map.panTo(map.unproject([px.x, px.y - off], map.getZoom()), { animate: true });
+        }, 100);
+      });
 
-    marker = L.marker([36.5569,-105.4168]).addTo(map);
-    marker.bindPopup("<b>Wheeler Peak</b><br><b>Year: </b>2010<b><br>Elevation: </b>13,167'<br><b>Merch: </b>Elmer Fudd Hats");
-    let url2010 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2010WheelerPeak.geojson';
-    const response2010 = fetch(url2010).then(response2010 => response2010.json()).then(response2010 => {
-      L.geoJson(response2010,{color:'red'}).addTo(map).bindPopup('Wheeler Peak 2010');
-    })
+      list.appendChild(row);
+    });
 
-
-    marker = L.marker([36.238333,-115.316389]).addTo(map);
-    marker.bindPopup("<b>Lone Mountain</b><br><b>Year: </b>2011<b><br>Elevation: </b>3,342'<br><b>Merch: </b>Cancer bands");
-    let url2011 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2011LoneMountain.geojson';
-    const response2011 = fetch(url2011).then(response2011 => response2011.json()).then(response2011 => {
-      L.geoJson(response2011,{color:'red'}).addTo(map).bindPopup('Lone Mountain 2011');
-    })
-
-
-    marker = L.marker([41.409767,-122.20118]).addTo(map);
-    marker.bindPopup("<b>Mount Shasta</b><br><b>Year: </b>2012<b><br>Elevation: </b>14,179'<br><b>Merch: </b>Aviators");
-    let url2012 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2012MountShasta.geojson';
-    const response2012 = fetch(url2012).then(response2012 => response2012.json()).then(response2012 => {
-      L.geoJson(response2012,{color:'red'}).addTo(map).bindPopup('Mount Shasta 2012');
-    })
-
-
-    marker = L.marker([36.1699,-117.0892]).addTo(map);
-    marker.bindPopup("<b>Telescope Peak</b><br><b>Year: </b>2013<b><br>Elevation: </b>11,043'<br><b>Merch: </b>Thug Life Beanie");
-    let url2013 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2013TelescopePeak.geojson';
-    const response2013 = fetch(url2013).then(response2013 => response2013.json()).then(response2013 => {
-      L.geoJson(response2013,{color:'red'}).addTo(map).bindPopup('Telescope Peak 2013');
-    })
-
-
-    marker = L.marker([46.2024,-121.491]).addTo(map);
-    marker.bindPopup("<b>Mount Adams</b><br><b>Year: </b>2014<b><br>Elevation: </b>12,281'<br><b>Merch: </b>Portland");
-    let url2014 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2014MountAdams.geojson';
-    const response2014 = fetch(url2014).then(response2014 => response2014.json()).then(response2014 => {
-      L.geoJson(response2014,{color:'red'}).addTo(map).bindPopup('Mount Adams 2014');
-    })
-
-
-    marker = L.marker([46.8523,-121.7603]).addTo(map);
-    marker.bindPopup("<b>Mount Rainier</b><br><b>Year: </b>2015<b><br>Elevation: </b>14,411'<br><b>Merch: </b>Yellow gloves");
-    let url2015 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2015MountRainier.geojson';
-    const response2015 = fetch(url2015).then(response2015 => response2015.json()).then(response2015 => {
-      L.geoJson(response2015,{color:'red'}).addTo(map).bindPopup('Mount Rainier 2015');
-    })
-
-
-    marker = L.marker([45.3736,-121.696]).addTo(map);
-    marker.bindPopup("<b>Mount Hood</b><br><b>Year: </b>2016<b><br>Elevation: </b>11,249'<br><b>Merch: </b>Boyz On Hood");
-    let url2016 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2016MountHood.geojson';
-    const response2016 = fetch(url2016).then(response2016 => response2016.json()).then(response2016 => {
-      L.geoJson(response2016,{color:'red'}).addTo(map).bindPopup('Mount Hood 2016');
-    })
-
-
-    marker = L.marker([37.6894,-119.199]).addTo(map);
-    marker.bindPopup("<b>Mount Ritter</b><br><b>Year: </b>2017<b><br>Elevation: </b>13,149'<br><b>Merch: </b>T-Shirt");
-    let url2017 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2017MountRitter.geojson';
-    const response2017 = fetch(url2017).then(response2017 => response2017.json()).then(response2017 => {
-      L.geoJson(response2017,{color:'red'}).addTo(map).bindPopup('Mount Ritter 2017');
-    })
-
-
-    marker = L.marker([37.7395,-119.2717]).addTo(map);
-    marker.bindPopup("<b>Mount Lyell</b><br><b>Year: </b>2018<b><br>Elevation: </b>13,120'<br><b>Merch: </b>Mtn Beanies");
-    let url2018 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2018MountLyell.geojson';
-    const response2018 = fetch(url2018).then(response2018 => response2018.json()).then(response2018 => {
-      L.geoJson(response2018,{color:'red'}).addTo(map).bindPopup('Mount Lyell 2018');
-    })
-
-
-    marker = L.marker([48.5376,-121.1343]).addTo(map);
-    marker.bindPopup("<b>Eldorado Peak</b><br><b>Year: </b>2019<b><br>Elevation: </b>8,868'<br><b>Merch: </b>??");
-    let url2019 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2019EldoradoPeak.geojson';
-    const response2019 = fetch(url2019).then(response2019 => response2019.json()).then(response2019 => {
-      L.geoJson(response2019,{color:'red'}).addTo(map).bindPopup('Eldorado Peak 2019');
-    })
-
-
-    marker = L.marker([37.9635,-122.5995]).addTo(map);
-    marker.bindPopup("<b>Marin 5 Peaks</b><br><b>Year: </b>2020<b><br>Elevation: </b>2,579'<br><b>Merch: </b>Face masks");
-    let url2020 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2020Marin5Peaks.geojson';
-    const response2020 = fetch(url2020).then(response2020 => response2020.json()).then(response2020 => {
-      L.geoJson(response2020,{color:'red'}).addTo(map).bindPopup('Marin 5 Peaks 2020');
-    })
-
-
-    marker = L.marker([37.8603,-107.9848]).addTo(map);
-    marker.bindPopup("<b>Wilson Peak</b><br><b>Year: </b>2021<b><br>Elevation: </b>14,017'<br><b>Merch: </b>Jackets");
-    let url2021 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2021WilsonPeak.geojson';
-    const response2021 = fetch(url2021).then(response2021 => response2021.json()).then(response2021 => {
-      L.geoJson(response2021,{color:'red'}).addTo(map).bindPopup('Wilson Peak 2021');
-    })
-
-
-    marker = L.marker([37.142626,-118.530622]).addTo(map);
-    marker.bindPopup("<b>Cloudripper</b><br><b>Year: </b>2022<b><br>Elevation: </b>13,525'<br><b>Merch: </b>??");
-    let url2022 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2022Cloudripper.geojson';
-    const response2022 = fetch(url2022).then(response2022 => response2022.json()).then(response2022 => {
-      L.geoJson(response2022,{color:'red'}).addTo(map).bindPopup('Cloudripper 2022');
-    })
-
-
-    marker = L.marker([51.1483981,-115.4945043]).addTo(map);
-    marker.bindPopup("<b>Mount Rundle</b><br><b>Year: </b>2023<b><br>Elevation: </b>9,672'<br><b>Merch: </b>Hats");
-    let url2023 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2023MountRundle.geojson';
-    const response2023 = fetch(url2023).then(response2023 => response2023.json()).then(response2023 => {
-      L.geoJson(response2023,{color:'red'}).addTo(map).bindPopup('Mount Rundle 2023');
-    })
-
-
-    marker = L.marker([37.7395,-119.2717]).addTo(map);
-    marker.bindPopup("<b>Mount Lyell</b><br><b>Year: </b>2018 and 2024<b><br>Elevation: </b>13,120'<br><b>Merch: </b>Mtn Beanies (2018) / Socks (2024)");
-    let url2024 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2024MountLyell.geojson';
-    const response2024 = fetch(url2024).then(response2024 => response2024.json()).then(response2024 => {
-      L.geoJson(response2024,{color:'purple'}).addTo(map).bindPopup('Mount Lyell 2024');
-    })
-
-    marker = L.marker([38.6694, -122.6333]).addTo(map);
-    marker.bindPopup("<b>Mt St Helena</b><br><b>Year: </b>2025<b><br>Elevation: </b>4,341'<br><b>Merch: </b>Wine Decanters");
-    let url2025 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2025MtStHelena.geojson';
-    const response2025 = fetch(url2025).then(response2025 => response2025.json()).then(response2025 => {
-      L.geoJson(response2025,{color:'red'}).addTo(map).bindPopup('Mt St Helena 2025');
-    })
-
-    marker = L.marker([39.3438, -119.9171]).addTo(map);
-    marker.bindPopup("<b>Mt Rose</b><br><b>Year: </b>2026<b><br>Elevation: </b>10,785'<br><b>Merch: </b>Reno Shot Glasses");
-    let url2026 = 'https://raw.githubusercontent.com/ClimbAFingMountain/ClimbAFingMountain.github.io/main/mappingData/CAFM2026MtRose.geojson';
-    const response2026 = fetch(url2026).then(response2026 => response2026.json()).then(response2026 => {
-      L.geoJson(response2026,{color:'red'}).addTo(map).bindPopup('Mt Rose 2026');
-    })
-    
+    map.fitBounds(bounds, { padding: [30, 30] });
   </script>
-</body>
 
+</body>
 </html>
