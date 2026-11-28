@@ -48,6 +48,7 @@
       background: var(--bg);
       color: var(--text);
       height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
     }
@@ -170,11 +171,13 @@
         width: 100%;
         min-width: unset;
         height: 55vh;
+        height: 55dvh;
         border-right: none;
         border-top: 2px solid var(--accent);
         border-radius: 14px 14px 0 0;
         z-index: 500;
         transform: translateY(100%);
+        padding-bottom: env(safe-area-inset-bottom);
       }
       #sidebar.open { transform: translateY(0); }
       #sidebar h2::before {
